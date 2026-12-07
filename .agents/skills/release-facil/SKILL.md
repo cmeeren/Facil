@@ -1,6 +1,6 @@
 ---
 name: release-facil
-description: Prepare and publish Facil releases. Use when updating release notes or package versions, creating release commits and tags, packing release artifacts, pushing release tags, watching tag CI/NuGet publication, or creating GitHub Releases.
+description: Release Facil to NuGet and GitHub, from version bump and release notes through tagging, pushing to publish, and creating the GitHub Release. Use when asked to release Facil or to continue a release in progress, such as watching its tag CI or creating its GitHub Release; not for adding `### Unreleased` entries during ordinary changes.
 ---
 
 # Release Facil
