@@ -76,8 +76,12 @@ let private getSqlTypeInfo
 
 
 let private tryGetSqlTypeNameFromTypeIds (typeNameLookup: SqlTypeNameLookup) systemTypeId userTypeId =
-    typeNameLookup.SystemTypeNamesById.TryFind systemTypeId
-    |> Option.orElseWith (fun () -> typeNameLookup.TypeNamesByUserTypeId.TryFind userTypeId)
+    // VECTOR shares its system type with VARBINARY
+    if systemTypeId = 165 && userTypeId = 255 then
+        Some "vector"
+    else
+        typeNameLookup.SystemTypeNamesById.TryFind systemTypeId
+        |> Option.orElseWith (fun () -> typeNameLookup.TypeNamesByUserTypeId.TryFind userTypeId)
 
 
 let private getSqlTypeNameFromTypeIds typeNameLookup systemTypeId userTypeId createUnsupportedTypeIdMessage =
@@ -626,7 +630,7 @@ let getColumnsFromQuery
                     |> EffectiveProcedureRule.getParam (param.Name.TrimStart '@')
                     |> fun p -> p.BuildValue
                     |> Option.map box
-                    |> Option.defaultValue ti.DefaultBuildValue
+                    |> Option.defaultWith (fun () -> getDefaultBuildValue param ti)
                     |> fun v -> p.Value <- if isNull v then box DBNull.Value else v
                 | Table tt ->
                     cmd.Parameters.Add(param.Name, SqlDbType.Structured, TypeName = $"{tt.SchemaName}.{tt.Name}")
@@ -646,7 +650,7 @@ let getColumnsFromQuery
                     |> EffectiveScriptRule.getParam (param.Name.TrimStart '@')
                     |> fun p -> p.BuildValue
                     |> Option.map box
-                    |> Option.defaultValue ti.DefaultBuildValue
+                    |> Option.defaultWith (fun () -> getDefaultBuildValue param ti)
                     |> fun v -> p.Value <- if isNull v then box DBNull.Value else v
                 | Table tt ->
                     cmd.Parameters.Add(param.Name, SqlDbType.Structured, TypeName = $"{tt.SchemaName}.{tt.Name}")

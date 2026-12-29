@@ -115,7 +115,8 @@ ask? [See the FAQ.](#why-not-a-type-provider))
   time you add parameters
 * Supports SQL Server `hierarchyid`, `geometry`, and `geography` values through `SqlHierarchyId`, `SqlGeometry`,
   and `SqlGeography`
-* Supports the SQL Server [`json` type](#how-do-i-use-the-sql-server-json-type)
+* Supports the SQL Server [`json`](#how-do-i-use-the-sql-server-json-type)
+  and [`vector`](#how-do-i-use-the-sql-server-vector-type) types
 * Supports table-valued parameters in both procedures and scripts
 * Supports stored procedure output parameters and return values (except with lazy and reader methods)
 * Supports lazy execution, both sync (returns `seq`) and async (the latter returns `IAsyncEnumerable`, use with
@@ -348,6 +349,15 @@ or results.
 Facil maps `json` columns and parameters to `string`. Serialize and deserialize the values yourself.
 
 SQL Server can't compare `json` values, so `json` columns can't be primary keys or `filterColumns` in table scripts.
+
+### How do I use the SQL Server `vector` type?
+
+Facil maps `vector` columns and parameters to `float32 []`. The arrays must have as many elements as the SQL type has
+dimensions.
+
+`float16` vectors are not supported. Skip such columns in table DTOs and table scripts, since Facil doesn't detect them.
+
+SQL Server can't compare `vector` values, so `vector` columns can't be primary keys or `filterColumns` in table scripts.
 
 ### Which version of Microsoft.Data.SqlClient does Facil use?
 

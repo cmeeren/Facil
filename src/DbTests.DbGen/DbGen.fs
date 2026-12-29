@@ -3,13 +3,13 @@
 (*
 {
   "facil": {
-    "assemblyVersion": "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab",
-    "assemblyHash": "63aecbff0374cf971a794832fed4617a"
+    "assemblyVersion": "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b",
+    "assemblyHash": "8f747186b2a7f48458df5030bc906ad0"
   },
   "config": {
     "path": "facil.yaml",
     "configsHash": "9c7e87f1906bb406ad64d4e9e8264319",
-    "rulesetsHash": "718522417f34930ab3abe7c1f8bcb3b8"
+    "rulesetsHash": "b420b729e860268a04ffbd6ca02e1aad"
   },
   "scripts": [
     {
@@ -217,6 +217,22 @@
       "hash": "125d0b29e78549bf9e5237fe77a1951a"
     },
     {
+      "path": "VectorDistance.sql",
+      "hash": "d13dde0c2bb47cc422d610fab292de34"
+    },
+    {
+      "path": "VectorDynamicSql.sql",
+      "hash": "3ae4cf9f4fb3ff7bd4370510f2642940"
+    },
+    {
+      "path": "VectorOptionalFilter.sql",
+      "hash": "f0faa2fbdc1f892d16277d2864600e28"
+    },
+    {
+      "path": "VectorTempTable.sql",
+      "hash": "da876a8785be0c66e8e536c82c5337e9"
+    },
+    {
       "path": "Voption/In.sql",
       "hash": "a2e13e753822e131e3c0982735c809f0"
     },
@@ -244,7 +260,7 @@
 }
 *)
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
 module DbGen
 
 #nowarn "49"
@@ -571,6 +587,17 @@ module TableDtos =
       }
 
       static member getPrimaryKey (dto: ``TableWithSpatialTypes``) =
+        dto.``Key``
+
+
+    type ``TableWithVector`` =
+      {
+        ``Key``: int
+        ``Vector``: float32 []
+        ``NullableVector``: float32 [] option
+      }
+
+      static member getPrimaryKey (dto: ``TableWithVector``) =
         dto.``Key``
 
 
@@ -1272,6 +1299,43 @@ module TableTypes =
           Option.toDbNull (^a: (member ``nullableShape``: Microsoft.SqlServer.Types.SqlGeometry option) dto),
           (^a: (member ``location``: Microsoft.SqlServer.Types.SqlGeography) dto),
           Option.toDbNull (^a: (member ``nullableLocation``: Microsoft.SqlServer.Types.SqlGeography option) dto)
+        )
+        |> ignore
+        x
+
+
+    let private ``VectorTableType_meta`` =
+      [|
+        SqlMetaData("key", SqlDbType.Int)
+        SqlMetaData("vector", SqlDbType.NVarChar, -1L)
+        SqlMetaData("nullableVector", SqlDbType.NVarChar, -1L)
+      |]
+
+
+    type ``VectorTableType`` (__: InternalUseOnly) =
+      inherit SqlDataRecord (``VectorTableType_meta``)
+
+      static member create
+        (
+          ``key``: int,
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) =
+        let x = ``VectorTableType``(InternalUseOnly.Value)
+        x.SetValues(
+          ``key``,
+          vectorToJson ``vector``,
+          (``nullableVector`` |> Option.toDbNull |> vectorToJson)
+        )
+        |> ignore
+        x
+
+      static member inline create (dto: ^a) =
+        let x = ``VectorTableType``(InternalUseOnly.Value)
+        x.SetValues(
+          (^a: (member ``key``: int) dto),
+          vectorToJson (^a: (member ``vector``: float32 []) dto),
+          ((^a: (member ``nullableVector``: float32 [] option) dto) |> Option.toDbNull |> vectorToJson)
         )
         |> ignore
         x
@@ -15919,6 +15983,439 @@ module Procedures =
             (^a: (member ``TempTable``: #seq<``ProcWithTempTableNonIntrospectable``.``tempTable``>) dto)
           )
         ``ProcWithTempTableNonIntrospectable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithVector_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithVector"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let mutable ``ordinal_vector`` = 0
+      let mutable ``ordinal_nullableVector`` = 0
+
+      let initOrdinals (reader: SqlDataReader) =
+        ``ordinal_vector`` <- reader.GetOrdinal "vector"
+        ``ordinal_nullableVector`` <- reader.GetOrdinal "nullableVector"
+
+      let getItem (reader: SqlDataReader) =
+        let ``vector`` = if reader.IsDBNull ``ordinal_vector`` then None else reader.GetFloat32Array ``ordinal_vector`` |> Some
+        let ``nullableVector`` = if reader.IsDBNull ``ordinal_nullableVector`` then None else reader.GetFloat32Array ``ordinal_nullableVector`` |> Some
+        {|
+          ``vector`` = ``vector``
+          ``nullableVector`` = ``nullableVector``
+        |}
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteWithSyncRead() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.LazyExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecute() =
+        let sqlParams = getSqlParams ()
+        executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.ExecuteSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteSingle() =
+        let sqlParams = getSqlParams ()
+        executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReader() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReader() =
+        let sqlParams = getSqlParams ()
+        executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+      /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReaderSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingle() =
+        let sqlParams = getSqlParams ()
+        executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+    type ``ProcWithVector`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithVector``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithVector``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithVector``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+            SqlParameter("@nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull ``nullableVector``))
+          |]
+        ``ProcWithVector_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+            SqlParameter("@nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``NullableVector``: float32 [] option) dto)))
+          |]
+        ``ProcWithVector_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithVectorFromTvp_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithVectorFromTvp"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let mutable ``ordinal_key`` = 0
+      let mutable ``ordinal_vector`` = 0
+      let mutable ``ordinal_nullableVector`` = 0
+
+      let initOrdinals (reader: SqlDataReader) =
+        ``ordinal_key`` <- reader.GetOrdinal "key"
+        ``ordinal_vector`` <- reader.GetOrdinal "vector"
+        ``ordinal_nullableVector`` <- reader.GetOrdinal "nullableVector"
+
+      let getItem (reader: SqlDataReader) : TableDtos.``dbo``.``TableWithVector`` =
+        let ``key`` = reader.GetInt32 ``ordinal_key``
+        let ``vector`` = reader.GetFloat32Array ``ordinal_vector``
+        let ``nullableVector`` = if reader.IsDBNull ``ordinal_nullableVector`` then None else reader.GetFloat32Array ``ordinal_nullableVector`` |> Some
+        {
+          ``Key`` = ``key``
+          ``Vector`` = ``vector``
+          ``NullableVector`` = ``nullableVector``
+        }
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteWithSyncRead() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.LazyExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecute() =
+        let sqlParams = getSqlParams ()
+        executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.ExecuteSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteSingle() =
+        let sqlParams = getSqlParams ()
+        executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReader() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReader() =
+        let sqlParams = getSqlParams ()
+        executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+      /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReaderSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingle() =
+        let sqlParams = getSqlParams ()
+        executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+    type ``ProcWithVectorFromTvp`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithVectorFromTvp``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithVectorFromTvp``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithVectorFromTvp``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ``params``: seq<TableTypes.``dbo``.``VectorTableType``>
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@params", SqlDbType.Structured, TypeName = "dbo.VectorTableType", Value = boxNullIfEmpty ``params``)
+          |]
+        ``ProcWithVectorFromTvp_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@params", SqlDbType.Structured, TypeName = "dbo.VectorTableType", Value = boxNullIfEmpty (^a: (member ``Params``: #seq<TableTypes.``dbo``.``VectorTableType``>) dto))
+          |]
+        ``ProcWithVectorFromTvp_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithVectorOut_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithVectorOut"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let wrapResultWithOutParams (sqlParams: SqlParameter []) result =
+        {|
+          Result = result
+          Out =
+            {|
+              ``unchanged`` = if isNullVector sqlParams[0].Value then None else sqlParams[0].Value |> sqlVectorToArray |> Some
+              ``setToNull`` = if isNullVector sqlParams[1].Value then None else sqlParams[1].Value |> sqlVectorToArray |> Some
+              ``setToValue`` = if isNullVector sqlParams[2].Value then None else sqlParams[2].Value |> sqlVectorToArray |> Some
+            |}
+        |}
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+        |> Task.map (wrapResultWithOutParams sqlParams)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+        |> wrapResultWithOutParams sqlParams
+
+
+    type ``ProcWithVectorOut`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithVectorOut``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithVectorOut``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithVectorOut``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ?``unchanged``: float32 [],
+          ?``setToNull``: float32 [],
+          ?``setToValue``: float32 [] option
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@unchanged", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 ((``unchanged`` |> Option.map box |> Option.defaultValue (box DBNull.Value))))
+            SqlParameter("@setToNull", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 ((``setToNull`` |> Option.map box |> Option.defaultValue (box DBNull.Value))))
+            SqlParameter("@setToValue", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 ((``setToValue`` |> Option.map Option.toDbNull |> Option.defaultValue (box DBNull.Value))))
+          |]
+        ``ProcWithVectorOut_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@unchanged", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``Unchanged``: float32 [] option) dto)))
+            SqlParameter("@setToNull", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``SetToNull``: float32 [] option) dto)))
+            SqlParameter("@setToValue", enum<SqlDbType> 36, Direction = ParameterDirection.InputOutput, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``SetToValue``: float32 [] option) dto)))
+          |]
+        ``ProcWithVectorOut_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
 
 
 module Scripts =
@@ -38512,6 +39009,967 @@ WHERE
 
 
   [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_ById_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_ById
+SELECT
+  [key],
+  [vector],
+  [nullableVector]
+FROM
+  [dbo].[TableWithVector]
+WHERE
+  [key] = @key"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_key`` = 0
+    let mutable ``ordinal_vector`` = 0
+    let mutable ``ordinal_nullableVector`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_key`` <- reader.GetOrdinal "key"
+      ``ordinal_vector`` <- reader.GetOrdinal "vector"
+      ``ordinal_nullableVector`` <- reader.GetOrdinal "nullableVector"
+
+    let getItem (reader: SqlDataReader) : TableDtos.``dbo``.``TableWithVector`` =
+      let ``key`` = reader.GetInt32 ``ordinal_key``
+      let ``vector`` = reader.GetFloat32Array ``ordinal_vector``
+      let ``nullableVector`` = if reader.IsDBNull ``ordinal_nullableVector`` then None else reader.GetFloat32Array ``ordinal_nullableVector`` |> Some
+      {
+        ``Key`` = ``key``
+        ``Vector`` = ``vector``
+        ``NullableVector`` = ``nullableVector``
+      }
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_ById`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_ById``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_ById``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_ById``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+        |]
+      ``TableWithVector_ById_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+        |]
+      ``TableWithVector_ById_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_Insert_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_Insert
+INSERT INTO [dbo].[TableWithVector]
+(
+  [key],
+  [vector],
+  [nullableVector]
+)
+VALUES
+(
+  @key,
+  @vector,
+  @nullableVector
+)"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_Insert`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_Insert``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_Insert``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_Insert``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``vector``: float32 [],
+        ``nullableVector``: float32 [] option
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull ``nullableVector``))
+        |]
+      ``TableWithVector_Insert_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``NullableVector``: float32 [] option) dto)))
+        |]
+      ``TableWithVector_Insert_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithVector_InsertBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          toSqlVector ``vector`` |> box
+          (``nullableVector`` |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          toSqlVector (^a: (member ``vector``: float32 []) dto) |> box
+          ((^a: (member ``nullableVector``: float32 [] option) dto) |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_InsertBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_InsertBatch
+INSERT INTO [dbo].[TableWithVector]
+(
+  [key],
+  [vector],
+  [nullableVector]
+)
+SELECT
+  [key],
+  [vector],
+  [nullableVector]
+FROM #args"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_InsertBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_InsertBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_InsertBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_InsertBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithVector_InsertBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [vector] VECTOR(3) NOT NULL,
+              [nullableVector] VECTOR(3) NULL
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "vector"; "nullableVector" |],
+            3,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithVector_InsertBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithVector_InsertBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithVector_InsertBatch``.``args``>) dto)
+        )
+      ``TableWithVector_InsertBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_Merge_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_Merge
+MERGE [dbo].[TableWithVector]
+USING
+(
+  SELECT
+    [key] = @key,
+    [vector] = @vector,
+    [nullableVector] = @nullableVector
+)
+AS x
+ON
+  [TableWithVector].[key] = x.[key]
+
+WHEN MATCHED THEN
+  UPDATE
+  SET
+    [vector] = x.[vector],
+    [nullableVector] = x.[nullableVector]
+
+WHEN NOT MATCHED THEN
+  INSERT
+  (
+    [key],
+    [vector],
+    [nullableVector]
+  )
+  VALUES
+  (
+    x.[key],
+    x.[vector],
+    x.[nullableVector]
+  )
+;"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_Merge`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_Merge``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_Merge``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_Merge``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``vector``: float32 [],
+        ``nullableVector``: float32 [] option
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull ``nullableVector``))
+        |]
+      ``TableWithVector_Merge_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``NullableVector``: float32 [] option) dto)))
+        |]
+      ``TableWithVector_Merge_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithVector_MergeBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          toSqlVector ``vector`` |> box
+          (``nullableVector`` |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          toSqlVector (^a: (member ``vector``: float32 []) dto) |> box
+          ((^a: (member ``nullableVector``: float32 [] option) dto) |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_MergeBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_MergeBatch
+MERGE [dbo].[TableWithVector]
+USING
+  #args
+AS x
+ON
+  [TableWithVector].[key] = x.[key]
+
+WHEN MATCHED THEN
+  UPDATE
+  SET
+    [vector] = x.[vector],
+    [nullableVector] = x.[nullableVector]
+
+WHEN NOT MATCHED THEN
+  INSERT
+  (
+    [key],
+    [vector],
+    [nullableVector]
+  )
+  VALUES
+  (
+    x.[key],
+    x.[vector],
+    x.[nullableVector]
+  )
+;"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_MergeBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_MergeBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_MergeBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_MergeBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithVector_MergeBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [vector] VECTOR(3) NOT NULL,
+              [nullableVector] VECTOR(3) NULL,
+              PRIMARY KEY ([key])
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "vector"; "nullableVector" |],
+            3,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithVector_MergeBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithVector_MergeBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithVector_MergeBatch``.``args``>) dto)
+        )
+      ``TableWithVector_MergeBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_Update_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_Update
+UPDATE
+  [dbo].[TableWithVector]
+SET
+  [vector] = @vector,
+  [nullableVector] = @nullableVector
+WHERE
+  [key] = @key"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_Update`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_Update``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_Update``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_Update``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``vector``: float32 [],
+        ``nullableVector``: float32 [] option
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull ``nullableVector``))
+        |]
+      ``TableWithVector_Update_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+          SqlParameter("nullableVector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``NullableVector``: float32 [] option) dto)))
+        |]
+      ``TableWithVector_Update_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithVector_UpdateBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          toSqlVector ``vector`` |> box
+          (``nullableVector`` |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          toSqlVector (^a: (member ``vector``: float32 []) dto) |> box
+          ((^a: (member ``nullableVector``: float32 [] option) dto) |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithVector_UpdateBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithVector_UpdateBatch
+UPDATE
+  [dbo].[TableWithVector]
+SET
+  [vector] = x.[vector],
+  [nullableVector] = x.[nullableVector]
+FROM
+  [dbo].[TableWithVector]
+INNER JOIN
+  #args AS x
+    ON
+      [TableWithVector].[key] = x.[key]"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithVector_UpdateBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithVector_UpdateBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithVector_UpdateBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithVector_UpdateBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithVector_UpdateBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [vector] VECTOR(3) NOT NULL,
+              [nullableVector] VECTOR(3) NULL,
+              PRIMARY KEY ([key])
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "vector"; "nullableVector" |],
+            3,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithVector_UpdateBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithVector_UpdateBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithVector_UpdateBatch``.``args``>) dto)
+        )
+      ``TableWithVector_UpdateBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
   type ``Temporal_Insert_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
 
     let configureCmd sqlParams (cmd: SqlCommand) =
@@ -42773,6 +44231,730 @@ SELECT * FROM @tvp"""
           SqlParameter("@tvp", SqlDbType.Structured, TypeName = "dbo.MultiColNull", Value = boxNullIfEmpty (^a: (member ``Tvp``: #seq<TableTypes.``dbo``.``MultiColNull``>) dto))
         |]
       ``UserDefinedTableType_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``VectorDistance_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- VectorDistance.sql
+SELECT
+  [distance] = VECTOR_DISTANCE('euclidean', @vector, CAST('[1,2,3]' AS VECTOR(3)))"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let initOrdinals = ignore<SqlDataReader>
+
+    let getItem (reader: SqlDataReader) =
+      if reader.IsDBNull 0 then None else reader.GetDouble 0 |> Some
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``VectorDistance`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``VectorDistance``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``VectorDistance``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``VectorDistance``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``vector``: float32 []
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+        |]
+      ``VectorDistance_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+        |]
+      ``VectorDistance_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``VectorDynamicSql_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- VectorDynamicSql.sql
+DECLARE @distance FLOAT = VECTOR_DISTANCE('euclidean', @vector, @vector)
+
+DECLARE @sql NVARCHAR(MAX) = N'SELECT [vector] = @vector, [distance] = @distance'
+
+-- Verifies that Facil passes a non-NULL value at build time
+IF @vector IS NOT NULL
+  SET @sql += N', [onlyIfNotNull] = 1'
+
+EXEC sp_executesql @sql, N'@vector VECTOR(3), @distance FLOAT', @vector, @distance"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_vector`` = 0
+    let mutable ``ordinal_distance`` = 0
+    let mutable ``ordinal_onlyIfNotNull`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_vector`` <- reader.GetOrdinal "vector"
+      ``ordinal_distance`` <- reader.GetOrdinal "distance"
+      ``ordinal_onlyIfNotNull`` <- reader.GetOrdinal "onlyIfNotNull"
+
+    let getItem (reader: SqlDataReader) =
+      let ``vector`` = if reader.IsDBNull ``ordinal_vector`` then None else reader.GetFloat32Array ``ordinal_vector`` |> Some
+      let ``distance`` = if reader.IsDBNull ``ordinal_distance`` then None else reader.GetDouble ``ordinal_distance`` |> Some
+      let ``onlyIfNotNull`` = reader.GetInt32 ``ordinal_onlyIfNotNull``
+      {|
+        ``vector`` = ``vector``
+        ``distance`` = ``distance``
+        ``onlyIfNotNull`` = ``onlyIfNotNull``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``VectorDynamicSql`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``VectorDynamicSql``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``VectorDynamicSql``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``VectorDynamicSql``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``vector``: float32 []
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (``vector``))
+        |]
+      ``VectorDynamicSql_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 ((^a: (member ``Vector``: float32 []) dto)))
+        |]
+      ``VectorDynamicSql_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``VectorOptionalFilter_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- VectorOptionalFilter.sql
+SELECT
+  [value] = v.[value]
+FROM
+  (VALUES (1, CAST('[1,2,3]' AS VECTOR(3))), (2, CAST('[1,2,9]' AS VECTOR(3)))) v ([value], [vector])
+WHERE
+  @vector IS NULL OR VECTOR_DISTANCE('euclidean', @vector, v.[vector]) < 1"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let initOrdinals = ignore<SqlDataReader>
+
+    let getItem (reader: SqlDataReader) =
+      reader.GetInt32 0
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``VectorOptionalFilter`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``VectorOptionalFilter``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``VectorOptionalFilter``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``VectorOptionalFilter``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``vector``: float32 [] option
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull ``vector``))
+        |]
+      ``VectorOptionalFilter_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@vector", enum<SqlDbType> 36, Value = toSqlVectorOrNullVector 3 (Option.toDbNull (^a: (member ``Vector``: float32 [] option) dto)))
+        |]
+      ``VectorOptionalFilter_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``VectorTempTable`` =
+
+
+    type ``VectorTempTable`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``vector``: float32 [],
+          ``nullableVector``: float32 [] option
+        ) : ``VectorTempTable`` =
+        [|
+          ``key`` |> box
+          toSqlVector ``vector`` |> box
+          (``nullableVector`` |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``VectorTempTable``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``VectorTempTable`` =
+        [|
+          (^a: (member ``Key``: int) dto) |> box
+          toSqlVector (^a: (member ``Vector``: float32 []) dto) |> box
+          ((^a: (member ``NullableVector``: float32 [] option) dto) |> Option.toDbNull |> toSqlVector) |> box
+        |]
+        |> fun fields -> ``VectorTempTable``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``VectorTempTable_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- VectorTempTable.sql
+SELECT * FROM #VectorTempTable"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_Key`` = 0
+    let mutable ``ordinal_Vector`` = 0
+    let mutable ``ordinal_NullableVector`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_Key`` <- reader.GetOrdinal "Key"
+      ``ordinal_Vector`` <- reader.GetOrdinal "Vector"
+      ``ordinal_NullableVector`` <- reader.GetOrdinal "NullableVector"
+
+    let getItem (reader: SqlDataReader) =
+      let ``Key`` = reader.GetInt32 ``ordinal_Key``
+      let ``Vector`` = reader.GetFloat32Array ``ordinal_Vector``
+      let ``NullableVector`` = if reader.IsDBNull ``ordinal_NullableVector`` then None else reader.GetFloat32Array ``ordinal_NullableVector`` |> Some
+      {|
+        ``Key`` = ``Key``
+        ``Vector`` = ``Vector``
+        ``NullableVector`` = ``NullableVector``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``VectorTempTable`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``VectorTempTable``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``VectorTempTable``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``VectorTempTable``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``VectorTempTable``: seq<``VectorTempTable``.``VectorTempTable``>
+      ) =
+      [
+        TempTableData
+          (
+            "#VectorTempTable",
+            """
+            CREATE TABLE #VectorTempTable (
+              [Key] INT NOT NULL,
+              Vector VECTOR(3) NOT NULL,
+              NullableVector VECTOR(3) NULL
+            )
+
+            """,
+            (``VectorTempTable`` |> Seq.map (fun x -> x.Fields)),
+            [| "Key"; "Vector"; "NullableVector" |],
+            3,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``vectorTempTable``: seq<``VectorTempTable``.``VectorTempTable``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``vectorTempTable``
+        )
+      ``VectorTempTable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``VectorTempTable``: #seq<``VectorTempTable``.``VectorTempTable``>) dto)
+        )
+      ``VectorTempTable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
 
 
   module ``Option`` =

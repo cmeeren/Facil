@@ -3,8 +3,8 @@
 (*
 {
   "facil": {
-    "assemblyVersion": "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab",
-    "assemblyHash": "63aecbff0374cf971a794832fed4617a"
+    "assemblyVersion": "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b",
+    "assemblyHash": "8f747186b2a7f48458df5030bc906ad0"
   },
   "config": {
     "path": "facil.yaml",
@@ -24,7 +24,7 @@
 }
 *)
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
 module IncludeDbGen
 
 #nowarn "49"

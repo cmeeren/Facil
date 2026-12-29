@@ -260,6 +260,26 @@ rulesets:
         tempTables:
           - definition: TempTableDefinitions/SpatialTypesTempTable.sql
 
+      - for: VectorTempTable.sql
+        tempTables:
+          - definition: |
+              CREATE TABLE #VectorTempTable (
+                [Key] INT NOT NULL,
+                Vector VECTOR(3) NOT NULL,
+                NullableVector VECTOR(3) NULL
+              )
+
+      - for: VectorOptionalFilter.sql
+        params:
+          vector:
+            type: VECTOR(3)
+            nullable: true
+
+      - for: '{VectorDistance,VectorDynamicSql}.sql'
+        params:
+          vector:
+            type: VECTOR(3)
+
       - for: JsonTempTable.sql
         tempTables:
           - definition: TempTableDefinitions/JsonTempTable.sql
@@ -618,6 +638,16 @@ rulesets:
             columns:
               Bar:
                 skip: false
+
+      - include: 'dbo\.TableWithVector'
+        scripts:
+          - type: insert
+          - type: insertBatch
+          - type: update
+          - type: updateBatch
+          - type: merge
+          - type: mergeBatch
+          - type: getById
 
       - include: 'dbo\.TableWithJson'
         scripts:

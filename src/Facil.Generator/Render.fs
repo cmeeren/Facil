@@ -20,15 +20,33 @@ let private sqlRecordValueExpr optionModule isNullable typeInfo valueExpr =
             $"({valueExpr} |> {optionModule}.map (fun x -> {mappedValueExpr}) |> {optionModule}.toDbNull)"
         else
             dateOnlyToDateTimeExpr valueExpr
+    elif typeInfo.SqlClientValueBridge = ArrayBackedBySqlVector then
+        // SqlMetaData doesn't support VECTOR, but SQL Server converts JSON arrays to VECTOR
+        if isNullable then
+            $"({valueExpr} |> {optionModule}.toDbNull |> vectorToJson)"
+        else
+            $"vectorToJson {valueExpr}"
     elif isNullable then
         $"{optionModule}.toDbNull {valueExpr}"
     else
         valueExpr
 
 
+let private tempTableValueExpr optionModule isNullable typeInfo valueExpr =
+    if typeInfo.SqlClientValueBridge = ArrayBackedBySqlVector then
+        if isNullable then
+            $"({valueExpr} |> {optionModule}.toDbNull |> toSqlVector)"
+        else
+            $"toSqlVector {valueExpr}"
+    else
+        sqlRecordValueExpr optionModule isNullable typeInfo valueExpr
+
+
 let private sqlOutputParameterValueExpr optionSome (typeInfo: SqlTypeInfo) valueExpr =
     if typeInfo.SqlClientValueBridge = DateOnlyBackedByDateTime then
         $"{valueExpr} |> unbox<DateTime> |> DateOnly.FromDateTime |> {optionSome}"
+    elif typeInfo.SqlClientValueBridge = ArrayBackedBySqlVector then
+        $"{valueExpr} |> sqlVectorToArray |> {optionSome}"
     else
         $"{valueExpr} |> unbox<{typeInfo.FSharpTypeString}> |> {optionSome}"
 
@@ -40,7 +58,10 @@ let private renderScalarSqlParameter (p: Parameter) (ti: SqlTypeInfo) valueExpr 
         else
             ""
 
-    if ti.SqlDbType = SqlDbType.Json then
+    if ti.SqlDbType = SqlDbType.Vector then
+        // Not all target frameworks have SqlDbType.Vector
+        $"""SqlParameter("{p.Name}", enum<SqlDbType> {int SqlDbType.Vector}, {directionArg}Value = toSqlVectorOrNullVector {getVectorDimensions p.Size} ({valueExpr}))"""
+    elif ti.SqlDbType = SqlDbType.Json then
         // Not all target frameworks have SqlDbType.Json
         $"""SqlParameter("{p.Name}", enum<SqlDbType> {int SqlDbType.Json}, {directionArg}Value = {valueExpr})"""
     elif isSizeRelevantForSqlParameter ti.SqlDbType then
@@ -154,8 +175,8 @@ let private renderTableType cfg (t: TableType) =
                         for c in t.Columns do
                             if c.TypeInfo.SqlDbType = SqlDbType.Udt then
                                 $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.Udt, typeof<{c.TypeInfo.FSharpTypeString}>, "{c.TypeInfo.SqlType}")"""
-                            elif c.TypeInfo.SqlDbType = SqlDbType.Json then
-                                // SqlMetaData doesn't support JSON, but SQL Server converts NVARCHAR to JSON
+                            elif c.TypeInfo.SqlDbType = SqlDbType.Json || c.TypeInfo.SqlDbType = SqlDbType.Vector then
+                                // SqlMetaData doesn't support these, but SQL Server converts them from NVARCHAR
                                 $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.NVarChar, -1L)"""
                             elif isPrecisionAndScaleRelevantForSqlMetaData c.TypeInfo.SqlDbType then
                                 $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.{c.TypeInfo.SqlDbType}, {c.PrecisionForSqlMetaData}uy, {c.Scale}uy)"""
@@ -425,7 +446,13 @@ let private renderProcOrScript (cfg: RuleSet) (tableDtos: TableDto list) (execut
                                                             typeInfo
                                                             providerValueExpr
 
-                                                    $"``{p.FSharpParamName}`` = if sqlParams[{i}].Value = box DBNull.Value then {outOptionNone} else {valueExpr}"
+                                                    let isNullExpr =
+                                                        if typeInfo.SqlClientValueBridge = ArrayBackedBySqlVector then
+                                                            $"isNullVector {providerValueExpr}"
+                                                        else
+                                                            $"{providerValueExpr} = box DBNull.Value"
+
+                                                    $"``{p.FSharpParamName}`` = if {isNullExpr} then {outOptionNone} else {valueExpr}"
                                                 )
                                         ]
                                     "|}"
@@ -764,7 +791,7 @@ let private renderProcOrScript (cfg: RuleSet) (tableDtos: TableDto list) (execut
                                                 yield!
                                                     tt.Columns
                                                     |> List.map (fun c ->
-                                                        sqlRecordValueExpr
+                                                        tempTableValueExpr
                                                             inOptionModule
                                                             c.IsNullable
                                                             c.TypeInfo
@@ -793,7 +820,7 @@ let private renderProcOrScript (cfg: RuleSet) (tableDtos: TableDto list) (execut
                                                             let dtoValueExpr =
                                                                 $"(^a: (member ``{c.Name.Value}``: {c.TypeInfo.FSharpTypeString}{typeSuffix}) dto)"
 
-                                                            sqlRecordValueExpr
+                                                            tempTableValueExpr
                                                                 inOptionModule
                                                                 c.IsNullable
                                                                 c.TypeInfo

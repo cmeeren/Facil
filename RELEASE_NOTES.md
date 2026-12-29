@@ -12,12 +12,16 @@ Release notes
   [6.1](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.1/6.1.0.md).
 * Table DTOs and table scripts now include `json` columns, which were previously ignored with a warning. Skip them if
   you don't want them.
+* `vector` columns and parameters are now `float32 []`. Previously, result columns, temp table columns and script
+  parameters were `string`, and table DTO columns, table type columns and procedure parameters were `byte []`.
 
 #### Added
 
 * Generated code now supports SQL Server `json` columns and parameters as `string`, including in table DTOs, table
   scripts, table types, temp tables and output parameters. See the
   [README](README.md#how-do-i-use-the-sql-server-json-type).
+* Generated code now supports SQL Server `vector` columns and parameters as `float32 []` in the same places. See the
+  [README](README.md#how-do-i-use-the-sql-server-vector-type).
 
 #### Fixed
 

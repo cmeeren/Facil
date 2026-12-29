@@ -3,10 +3,12 @@
 open System
 open System.Collections.Generic
 open System.ComponentModel
+open System.Globalization
 open System.Threading
 open System.Threading.Tasks
 open Microsoft.Data.SqlClient
 open Microsoft.Data.SqlClient.Server
+open Microsoft.Data.SqlTypes
 
 open type Facil.Runtime.CSharp.GeneratedCodeUtils
 
@@ -387,6 +389,50 @@ module GeneratedCodeUtils =
             let buffer = Array.zeroCreate length
             this.GetBytes(ordinal, 0L, buffer, 0, buffer.Length) |> ignore
             buffer
+
+        [<EditorBrowsable(EditorBrowsableState.Never)>]
+        member this.GetFloat32Array(ordinal: int) =
+            this.GetFieldValue<SqlVector<float32>>(ordinal).Memory.ToArray()
+
+
+    /// Converts a boxed float32 array to a boxed SqlVector. Returns other values (null and DBNull) as is.
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    let toSqlVector (value: obj) =
+        match value with
+        | :? (float32[]) as xs -> SqlVector<float32>(ReadOnlyMemory xs) |> box
+        | _ -> value
+
+
+    /// Like toSqlVector, but converts null and DBNull to a null vector. SqlClient sends DBNull vector parameters as
+    /// NVARCHAR, which vector functions reject, and doesn't accept DBNull for vector output parameters.
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    let toSqlVectorOrNullVector dimensions (value: obj) =
+        match value with
+        | :? (float32[]) -> toSqlVector value
+        | _ -> SqlVector<float32>.CreateNull dimensions |> box
+
+
+    /// Converts a boxed float32 array to a JSON array. Returns other values (null and DBNull) as is.
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    let vectorToJson (value: obj) =
+        match value with
+        | :? (float32[]) as xs ->
+            // "G9" roundtrips on all target frameworks
+            let items = xs |> Array.map _.ToString("G9", CultureInfo.InvariantCulture)
+            "[" + String.Join(",", items) + "]" |> box
+        | _ -> value
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    let isNullVector (value: obj) =
+        match value with
+        | :? SqlVector<float32> as v -> v.IsNull
+        | _ -> true
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    let sqlVectorToArray (value: obj) =
+        (unbox<SqlVector<float32>> value).Memory.ToArray()
 
 
     [<EditorBrowsable(EditorBrowsableState.Never)>]

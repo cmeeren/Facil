@@ -77,9 +77,15 @@ let isSizeRelevantForSqlMetaData =
     | _ -> false
 
 
+/// Gets the number of dimensions of a float32 vector from its size in bytes, which consists of an 8-byte header and 4
+/// bytes per dimension.
+let getVectorDimensions (size: int16) = (int size - 8) / 4
+
+
 type SqlClientValueBridge =
     | NoBridge
     | DateOnlyBackedByDateTime
+    | ArrayBackedBySqlVector
 
 
 type SqlTypeInfo = {
@@ -380,6 +386,15 @@ let private createSqlDbTypeMap dateType =
             SqlClientValueBridge = NoBridge
         }
         {
+            SqlType = "vector"
+            FSharpTypeString = "float32 []"
+            SqlDbType = SqlDbType.Vector
+            SqlDataReaderGetMethodName = "GetFloat32Array"
+            // Depends on the number of dimensions; see getDefaultBuildValue
+            DefaultBuildValue = null
+            SqlClientValueBridge = ArrayBackedBySqlVector
+        }
+        {
             SqlType = "xml"
             FSharpTypeString = "string"
             SqlDbType = SqlDbType.Xml
@@ -460,6 +475,8 @@ type TableColumn = {
                 $"{this.TypeInfo.SqlType}({this.Precision})"
             elif isPrecisionAndScaleRelevantForSqlExpression this.TypeInfo.SqlDbType then
                 $"{this.TypeInfo.SqlType}({this.Precision}, {this.Scale})"
+            elif this.TypeInfo.SqlDbType = SqlDbType.Vector then
+                $"{this.TypeInfo.SqlType}({getVectorDimensions this.Size})"
             else
                 this.TypeInfo.SqlType
 
@@ -494,6 +511,16 @@ type Parameter = {
 } with
 
     member this.FSharpParamName = this.Name |> String.trimStart '@'
+
+
+let getDefaultBuildValue (param: Parameter) (typeInfo: SqlTypeInfo) =
+    if typeInfo.SqlDbType = SqlDbType.Vector then
+        Array.create (getVectorDimensions param.Size) 1.f
+        |> ReadOnlyMemory
+        |> Microsoft.Data.SqlTypes.SqlVector<float32>
+        |> box
+    else
+        typeInfo.DefaultBuildValue
 
 
 type TempTable = {
