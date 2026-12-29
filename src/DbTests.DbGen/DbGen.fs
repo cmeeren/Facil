@@ -3,13 +3,13 @@
 (*
 {
   "facil": {
-    "assemblyVersion": "3.3.0+e81a7c3b39430b6d0deeab6e2667b416c924d3d9",
-    "assemblyHash": "1404cfb46ab133969ce3c92ae83b6c3f"
+    "assemblyVersion": "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab",
+    "assemblyHash": "63aecbff0374cf971a794832fed4617a"
   },
   "config": {
     "path": "facil.yaml",
     "configsHash": "9c7e87f1906bb406ad64d4e9e8264319",
-    "rulesetsHash": "138fae7bbf6dbe647ae8ddb3ea6dcfce"
+    "rulesetsHash": "718522417f34930ab3abe7c1f8bcb3b8"
   },
   "scripts": [
     {
@@ -59,6 +59,22 @@
     {
       "path": "HierarchyIdTempTable.sql",
       "hash": "27c9130f6aace50ec504d8839aff351d"
+    },
+    {
+      "path": "JsonDynamicSql.sql",
+      "hash": "4990a9d2e92c27cf1778c0157b4ec08d"
+    },
+    {
+      "path": "JsonParamWithoutConversion.sql",
+      "hash": "d378b56fd0941afb79627363625fda5c"
+    },
+    {
+      "path": "JsonTempTable.sql",
+      "hash": "2996e8b4bab1ac5601a672176bfd0b42"
+    },
+    {
+      "path": "JsonTempTableWithSpecialColumns.sql",
+      "hash": "5f16a42161bea48f8cba45215f50088d"
     },
     {
       "path": "LongRunningNonQuery.sql",
@@ -228,7 +244,7 @@
 }
 *)
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e81a7c3b39430b6d0deeab6e2667b416c924d3d9")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+fc8f141e0fdd7824b705eab0b3974ec54751c6ab")>]
 module DbGen
 
 #nowarn "49"
@@ -509,6 +525,18 @@ module TableDtos =
 
       static member getPrimaryKey (dto: ``TableWithIdentityCol``) =
         dto.``Id``
+
+
+    type ``TableWithJson`` =
+      {
+        ``Key``: int
+        ``Json``: string
+        ``NullableJson``: string option
+        ``Name``: string
+      }
+
+      static member getPrimaryKey (dto: ``TableWithJson``) =
+        dto.``Key``
 
 
     type ``TableWithNullabilityOverride`` =
@@ -923,6 +951,43 @@ module TableTypes =
         x.SetValues(
           (^a: (member ``path``: Microsoft.SqlServer.Types.SqlHierarchyId) dto),
           Option.toDbNull (^a: (member ``nullablePath``: Microsoft.SqlServer.Types.SqlHierarchyId option) dto)
+        )
+        |> ignore
+        x
+
+
+    let private ``JsonTableType_meta`` =
+      [|
+        SqlMetaData("json", SqlDbType.NVarChar, -1L)
+        SqlMetaData("nullableJson", SqlDbType.NVarChar, -1L)
+        SqlMetaData("name", SqlDbType.NVarChar, 50L)
+      |]
+
+
+    type ``JsonTableType`` (__: InternalUseOnly) =
+      inherit SqlDataRecord (``JsonTableType_meta``)
+
+      static member create
+        (
+          ``json``: string,
+          ``nullableJson``: string option,
+          ``name``: string
+        ) =
+        let x = ``JsonTableType``(InternalUseOnly.Value)
+        x.SetValues(
+          ``json``,
+          Option.toDbNull ``nullableJson``,
+          ``name``
+        )
+        |> ignore
+        x
+
+      static member inline create (dto: ^a) =
+        let x = ``JsonTableType``(InternalUseOnly.Value)
+        x.SetValues(
+          (^a: (member ``json``: string) dto),
+          Option.toDbNull (^a: (member ``nullableJson``: string option) dto),
+          (^a: (member ``name``: string) dto)
         )
         |> ignore
         x
@@ -7776,6 +7841,439 @@ module Procedures =
             SqlParameter("@params", SqlDbType.Structured, TypeName = "dbo.HierarchyIdTableType", Value = boxNullIfEmpty (^a: (member ``Params``: #seq<TableTypes.``dbo``.``HierarchyIdTableType``>) dto))
           |]
         ``ProcWithHierarchyIdFromTvp_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithJson_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithJson"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let mutable ``ordinal_json`` = 0
+      let mutable ``ordinal_nullableJson`` = 0
+
+      let initOrdinals (reader: SqlDataReader) =
+        ``ordinal_json`` <- reader.GetOrdinal "json"
+        ``ordinal_nullableJson`` <- reader.GetOrdinal "nullableJson"
+
+      let getItem (reader: SqlDataReader) =
+        let ``json`` = if reader.IsDBNull ``ordinal_json`` then None else reader.GetString ``ordinal_json`` |> Some
+        let ``nullableJson`` = if reader.IsDBNull ``ordinal_nullableJson`` then None else reader.GetString ``ordinal_nullableJson`` |> Some
+        {|
+          ``json`` = ``json``
+          ``nullableJson`` = ``nullableJson``
+        |}
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteWithSyncRead() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.LazyExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecute() =
+        let sqlParams = getSqlParams ()
+        executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.ExecuteSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteSingle() =
+        let sqlParams = getSqlParams ()
+        executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReader() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReader() =
+        let sqlParams = getSqlParams ()
+        executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+      /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReaderSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingle() =
+        let sqlParams = getSqlParams ()
+        executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+    type ``ProcWithJson`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithJson``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithJson``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithJson``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ``json``: string,
+          ``nullableJson``: string option
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@json", enum<SqlDbType> 35, Value = ``json``)
+            SqlParameter("@nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull ``nullableJson``)
+          |]
+        ``ProcWithJson_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+            SqlParameter("@nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull (^a: (member ``NullableJson``: string option) dto))
+          |]
+        ``ProcWithJson_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithJsonFromTvp_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithJsonFromTvp"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let mutable ``ordinal_json`` = 0
+      let mutable ``ordinal_nullableJson`` = 0
+      let mutable ``ordinal_name`` = 0
+
+      let initOrdinals (reader: SqlDataReader) =
+        ``ordinal_json`` <- reader.GetOrdinal "json"
+        ``ordinal_nullableJson`` <- reader.GetOrdinal "nullableJson"
+        ``ordinal_name`` <- reader.GetOrdinal "name"
+
+      let getItem (reader: SqlDataReader) =
+        let ``json`` = reader.GetString ``ordinal_json``
+        let ``nullableJson`` = if reader.IsDBNull ``ordinal_nullableJson`` then None else reader.GetString ``ordinal_nullableJson`` |> Some
+        let ``name`` = reader.GetString ``ordinal_name``
+        {|
+          ``json`` = ``json``
+          ``nullableJson`` = ``nullableJson``
+          ``name`` = ``name``
+        |}
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteWithSyncRead() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.LazyExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member _.LazyExecute() =
+        let sqlParams = getSqlParams ()
+        executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      member _.ExecuteSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      member this.AsyncExecuteSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.ExecuteSingle() =
+        let sqlParams = getSqlParams ()
+        executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReader() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReader() =
+        let sqlParams = getSqlParams ()
+        executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+      /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingleAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+      /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+      member this.AsyncExecuteReaderSingle() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+        }
+
+      /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+      member this.ExecuteReaderSingle() =
+        let sqlParams = getSqlParams ()
+        executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+    type ``ProcWithJsonFromTvp`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithJsonFromTvp``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithJsonFromTvp``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithJsonFromTvp``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ``params``: seq<TableTypes.``dbo``.``JsonTableType``>
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@params", SqlDbType.Structured, TypeName = "dbo.JsonTableType", Value = boxNullIfEmpty ``params``)
+          |]
+        ``ProcWithJsonFromTvp_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@params", SqlDbType.Structured, TypeName = "dbo.JsonTableType", Value = boxNullIfEmpty (^a: (member ``Params``: #seq<TableTypes.``dbo``.``JsonTableType``>) dto))
+          |]
+        ``ProcWithJsonFromTvp_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    type ``ProcWithJsonOut_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+      let configureCmd sqlParams (cmd: SqlCommand) =
+        cmd.CommandType <- CommandType.StoredProcedure
+        cmd.CommandText <- "dbo.ProcWithJsonOut"
+        cmd.Parameters.AddRange sqlParams
+        userConfigureCmd cmd
+
+      let wrapResultWithOutParams (sqlParams: SqlParameter []) result =
+        {|
+          Result = result
+          Out =
+            {|
+              ``unchanged`` = if sqlParams[0].Value = box DBNull.Value then None else sqlParams[0].Value |> unbox<string> |> Some
+              ``setToNull`` = if sqlParams[1].Value = box DBNull.Value then None else sqlParams[1].Value |> unbox<string> |> Some
+              ``setToValue`` = if sqlParams[2].Value = box DBNull.Value then None else sqlParams[2].Value |> unbox<string> |> Some
+            |}
+        |}
+
+      member _.ExecuteAsync(?cancellationToken) =
+        let sqlParams = getSqlParams ()
+        executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+        |> Task.map (wrapResultWithOutParams sqlParams)
+
+      member this.AsyncExecute() =
+        async {
+          let! ct = Async.CancellationToken
+          return! this.ExecuteAsync(ct) |> Async.AwaitTask
+        }
+
+      member _.Execute() =
+        let sqlParams = getSqlParams ()
+        executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+        |> wrapResultWithOutParams sqlParams
+
+
+    type ``ProcWithJsonOut`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      new() =
+        failwith "This constructor is for aiding reflection and type constraints only"
+        ``ProcWithJsonOut``(null, null, null)
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val connStr = connStr
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val conn = conn
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val tran = tran
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val configureConn : SqlConnection -> unit = ignore with get, set
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+      member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+        this.userConfigureCmd <- configureCommand
+        this
+
+      static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+        ``ProcWithJsonOut``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+      static member WithConnection(connection, ?transaction) = ``ProcWithJsonOut``(null, connection, defaultArg transaction null)
+
+      member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+        match configureConnection with
+        | None -> ()
+        | Some config -> this.configureConn <- config
+        this
+
+      member this.WithParameters
+        (
+          ?``unchanged``: string,
+          ?``setToNull``: string,
+          ?``setToValue``: string option
+        ) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@unchanged", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = (``unchanged`` |> Option.map box |> Option.defaultValue (box DBNull.Value)))
+            SqlParameter("@setToNull", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = (``setToNull`` |> Option.map box |> Option.defaultValue (box DBNull.Value)))
+            SqlParameter("@setToValue", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = (``setToValue`` |> Option.map Option.toDbNull |> Option.defaultValue (box DBNull.Value)))
+          |]
+        ``ProcWithJsonOut_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+      member inline this.WithParameters(dto: ^a) =
+        let getSqlParams () =
+          [|
+            SqlParameter("@unchanged", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = Option.toDbNull (^a: (member ``Unchanged``: string option) dto))
+            SqlParameter("@setToNull", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = Option.toDbNull (^a: (member ``SetToNull``: string option) dto))
+            SqlParameter("@setToValue", enum<SqlDbType> 35, Direction = ParameterDirection.InputOutput, Value = Option.toDbNull (^a: (member ``SetToValue``: string option) dto))
+          |]
+        ``ProcWithJsonOut_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
 
 
     [<EditorBrowsable(EditorBrowsableState.Never)>]
@@ -22294,6 +22792,828 @@ SELECT * FROM #HierarchyIdTempTable"""
       ``HierarchyIdTempTable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
 
 
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``JsonDynamicSql_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- JsonDynamicSql.sql
+DECLARE @sql NVARCHAR(MAX) = N'SELECT [json] = @json, [isObject] = ISJSON(CAST(@json AS NVARCHAR(MAX)), OBJECT)'
+EXEC sp_executesql @sql, N'@json JSON', @json"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_json`` = 0
+    let mutable ``ordinal_isObject`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_json`` <- reader.GetOrdinal "json"
+      ``ordinal_isObject`` <- reader.GetOrdinal "isObject"
+
+    let getItem (reader: SqlDataReader) =
+      let ``json`` = if reader.IsDBNull ``ordinal_json`` then None else reader.GetString ``ordinal_json`` |> Some
+      let ``isObject`` = if reader.IsDBNull ``ordinal_isObject`` then None else reader.GetInt32 ``ordinal_isObject`` |> Some
+      {|
+        ``json`` = ``json``
+        ``isObject`` = ``isObject``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``JsonDynamicSql`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``JsonDynamicSql``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``JsonDynamicSql``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``JsonDynamicSql``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``json``: string
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@json", enum<SqlDbType> 35, Value = ``json``)
+        |]
+      ``JsonDynamicSql_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+        |]
+      ``JsonDynamicSql_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``JsonParamWithoutConversion_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- JsonParamWithoutConversion.sql
+SELECT
+  [coalesced] = ISNULL(@json, CAST('{}' AS JSON)),
+  [nested] = JSON_OBJECT('a': @json)"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_coalesced`` = 0
+    let mutable ``ordinal_nested`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_coalesced`` <- reader.GetOrdinal "coalesced"
+      ``ordinal_nested`` <- reader.GetOrdinal "nested"
+
+    let getItem (reader: SqlDataReader) =
+      let ``coalesced`` = if reader.IsDBNull ``ordinal_coalesced`` then None else reader.GetString ``ordinal_coalesced`` |> Some
+      let ``nested`` = if reader.IsDBNull ``ordinal_nested`` then None else reader.GetString ``ordinal_nested`` |> Some
+      {|
+        ``coalesced`` = ``coalesced``
+        ``nested`` = ``nested``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``JsonParamWithoutConversion`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``JsonParamWithoutConversion``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``JsonParamWithoutConversion``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``JsonParamWithoutConversion``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``json``: string
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@json", enum<SqlDbType> 35, Value = ``json``)
+        |]
+      ``JsonParamWithoutConversion_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("@json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+        |]
+      ``JsonParamWithoutConversion_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``JsonTempTable`` =
+
+
+    type ``JsonTempTable`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``json``: string,
+          ``nullableJson``: string option,
+          ``name``: string
+        ) : ``JsonTempTable`` =
+        [|
+          ``json`` |> box
+          Option.toDbNull ``nullableJson`` |> box
+          ``name`` |> box
+        |]
+        |> fun fields -> ``JsonTempTable``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``JsonTempTable`` =
+        [|
+          (^a: (member ``Json``: string) dto) |> box
+          Option.toDbNull (^a: (member ``NullableJson``: string option) dto) |> box
+          (^a: (member ``Name``: string) dto) |> box
+        |]
+        |> fun fields -> ``JsonTempTable``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``JsonTempTable_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- JsonTempTable.sql
+SELECT * FROM #JsonTempTable"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_Json`` = 0
+    let mutable ``ordinal_NullableJson`` = 0
+    let mutable ``ordinal_Name`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_Json`` <- reader.GetOrdinal "Json"
+      ``ordinal_NullableJson`` <- reader.GetOrdinal "NullableJson"
+      ``ordinal_Name`` <- reader.GetOrdinal "Name"
+
+    let getItem (reader: SqlDataReader) =
+      let ``Json`` = reader.GetString ``ordinal_Json``
+      let ``NullableJson`` = if reader.IsDBNull ``ordinal_NullableJson`` then None else reader.GetString ``ordinal_NullableJson`` |> Some
+      let ``Name`` = reader.GetString ``ordinal_Name``
+      {|
+        ``Json`` = ``Json``
+        ``NullableJson`` = ``NullableJson``
+        ``Name`` = ``Name``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``JsonTempTable`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``JsonTempTable``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``JsonTempTable``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``JsonTempTable``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``JsonTempTable``: seq<``JsonTempTable``.``JsonTempTable``>
+      ) =
+      [
+        TempTableData
+          (
+            "#JsonTempTable",
+            """
+            CREATE TABLE #JsonTempTable
+            (
+              [Json] JSON NOT NULL,
+              [NullableJson] JSON NULL,
+              [Name] NVARCHAR(50) NOT NULL DEFAULT 'default'
+            )
+
+            """,
+            (``JsonTempTable`` |> Seq.map (fun x -> x.Fields)),
+            [| "Json"; "NullableJson"; "Name" |],
+            [| "Json"; "NullableJson" |],
+            3,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``jsonTempTable``: seq<``JsonTempTable``.``JsonTempTable``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``jsonTempTable``
+        )
+      ``JsonTempTable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``JsonTempTable``: #seq<``JsonTempTable``.``JsonTempTable``>) dto)
+        )
+      ``JsonTempTable_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  module ``JsonTempTableWithSpecialColumns`` =
+
+
+    type ``JsonTempTableWithSpecialColumns`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``id``: int,
+          ``json``: string option,
+          ``jsonWithDefault``: string option,
+          ``withDefault``: int option,
+          ``notNullWithDefault``: Guid,
+          ``rowVersion``: byte []
+        ) : ``JsonTempTableWithSpecialColumns`` =
+        [|
+          ``id`` |> box
+          Option.toDbNull ``json`` |> box
+          Option.toDbNull ``jsonWithDefault`` |> box
+          Option.toDbNull ``withDefault`` |> box
+          ``notNullWithDefault`` |> box
+          ``rowVersion`` |> box
+        |]
+        |> fun fields -> ``JsonTempTableWithSpecialColumns``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``JsonTempTableWithSpecialColumns`` =
+        [|
+          (^a: (member ``Id``: int) dto) |> box
+          Option.toDbNull (^a: (member ``Json``: string option) dto) |> box
+          Option.toDbNull (^a: (member ``JsonWithDefault``: string option) dto) |> box
+          Option.toDbNull (^a: (member ``WithDefault``: int option) dto) |> box
+          (^a: (member ``NotNullWithDefault``: Guid) dto) |> box
+          (^a: (member ``RowVersion``: byte []) dto) |> box
+        |]
+        |> fun fields -> ``JsonTempTableWithSpecialColumns``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``JsonTempTableWithSpecialColumns_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- JsonTempTableWithSpecialColumns.sql
+SELECT Id, Json, JsonWithDefault, WithDefault, NotNullWithDefault FROM #JsonTempTableWithSpecialColumns"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_Id`` = 0
+    let mutable ``ordinal_Json`` = 0
+    let mutable ``ordinal_JsonWithDefault`` = 0
+    let mutable ``ordinal_WithDefault`` = 0
+    let mutable ``ordinal_NotNullWithDefault`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_Id`` <- reader.GetOrdinal "Id"
+      ``ordinal_Json`` <- reader.GetOrdinal "Json"
+      ``ordinal_JsonWithDefault`` <- reader.GetOrdinal "JsonWithDefault"
+      ``ordinal_WithDefault`` <- reader.GetOrdinal "WithDefault"
+      ``ordinal_NotNullWithDefault`` <- reader.GetOrdinal "NotNullWithDefault"
+
+    let getItem (reader: SqlDataReader) =
+      let ``Id`` = reader.GetInt32 ``ordinal_Id``
+      let ``Json`` = if reader.IsDBNull ``ordinal_Json`` then None else reader.GetString ``ordinal_Json`` |> Some
+      let ``JsonWithDefault`` = if reader.IsDBNull ``ordinal_JsonWithDefault`` then None else reader.GetString ``ordinal_JsonWithDefault`` |> Some
+      let ``WithDefault`` = if reader.IsDBNull ``ordinal_WithDefault`` then None else reader.GetInt32 ``ordinal_WithDefault`` |> Some
+      let ``NotNullWithDefault`` = reader.GetGuid ``ordinal_NotNullWithDefault``
+      {|
+        ``Id`` = ``Id``
+        ``Json`` = ``Json``
+        ``JsonWithDefault`` = ``JsonWithDefault``
+        ``WithDefault`` = ``WithDefault``
+        ``NotNullWithDefault`` = ``NotNullWithDefault``
+      |}
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``JsonTempTableWithSpecialColumns`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``JsonTempTableWithSpecialColumns``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``JsonTempTableWithSpecialColumns``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``JsonTempTableWithSpecialColumns``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``JsonTempTableWithSpecialColumns``: seq<``JsonTempTableWithSpecialColumns``.``JsonTempTableWithSpecialColumns``>
+      ) =
+      [
+        TempTableData
+          (
+            "#JsonTempTableWithSpecialColumns",
+            """
+            CREATE TABLE #JsonTempTableWithSpecialColumns (
+              Id INT NOT NULL IDENTITY(10, 1),
+              Json JSON NULL,
+              JsonWithDefault JSON NULL DEFAULT CAST('{}' AS JSON),
+              WithDefault INT NULL DEFAULT 5,
+              NotNullWithDefault UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID(),
+              RowVersion ROWVERSION NOT NULL
+            )
+
+            """,
+            (``JsonTempTableWithSpecialColumns`` |> Seq.map (fun x -> x.Fields)),
+            [| "Id"; "Json"; "JsonWithDefault"; "WithDefault"; "NotNullWithDefault"; "RowVersion" |],
+            [| "Json"; "JsonWithDefault" |],
+            6,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``jsonTempTableWithSpecialColumns``: seq<``JsonTempTableWithSpecialColumns``.``JsonTempTableWithSpecialColumns``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``jsonTempTableWithSpecialColumns``
+        )
+      ``JsonTempTableWithSpecialColumns_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``JsonTempTableWithSpecialColumns``: #seq<``JsonTempTableWithSpecialColumns``.``JsonTempTableWithSpecialColumns``>) dto)
+        )
+      ``JsonTempTableWithSpecialColumns_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
   type ``LengthTypes_All`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
 
     let configureCmd userConfigureCmd (cmd: SqlCommand) =
@@ -35746,6 +37066,1009 @@ INNER JOIN
           (^a: (member ``Args``: #seq<``TableWithIdentityCol_UpdateBatch``.``args``>) dto)
         )
       ``TableWithIdentityCol_UpdateBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_ById_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_ById
+SELECT
+  [key],
+  [json],
+  [nullableJson],
+  [name]
+FROM
+  [dbo].[TableWithJson]
+WHERE
+  [key] = @key"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    let mutable ``ordinal_key`` = 0
+    let mutable ``ordinal_json`` = 0
+    let mutable ``ordinal_nullableJson`` = 0
+    let mutable ``ordinal_name`` = 0
+
+    let initOrdinals (reader: SqlDataReader) =
+      ``ordinal_key`` <- reader.GetOrdinal "key"
+      ``ordinal_json`` <- reader.GetOrdinal "json"
+      ``ordinal_nullableJson`` <- reader.GetOrdinal "nullableJson"
+      ``ordinal_name`` <- reader.GetOrdinal "name"
+
+    let getItem (reader: SqlDataReader) : TableDtos.``dbo``.``TableWithJson`` =
+      let ``key`` = reader.GetInt32 ``ordinal_key``
+      let ``json`` = reader.GetString ``ordinal_json``
+      let ``nullableJson`` = if reader.IsDBNull ``ordinal_nullableJson`` then None else reader.GetString ``ordinal_nullableJson`` |> Some
+      let ``name`` = reader.GetString ``ordinal_name``
+      {
+        ``Key`` = ``key``
+        ``Json`` = ``json``
+        ``NullableJson`` = ``nullableJson``
+        ``Name`` = ``name``
+      }
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryEagerAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteWithSyncRead() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsyncWithSyncRead(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeQueryEager connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.LazyExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecuteAsyncWithSyncRead(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQueryLazyAsyncWithSyncRead connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member _.LazyExecute() =
+      let sqlParams = getSqlParams ()
+      executeQueryLazy connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    member _.ExecuteSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeQuerySingleAsync connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecuteSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.ExecuteSingle() =
+      let sqlParams = getSqlParams ()
+      executeQuerySingle connStr conn tran configureConn (configureCmd sqlParams) initOrdinals getItem tempTableData
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReader() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReader() =
+      let sqlParams = getSqlParams ()
+      executeReader connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+    /// Same as ExecuteReaderAsync, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingleAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeReaderSingleAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    /// Same as AsyncExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use!' to ensure disposal of all resources managed by Facil for this query.
+    member this.AsyncExecuteReaderSingle() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteReaderSingleAsync(ct) |> Async.AwaitTask
+      }
+
+    /// Same as ExecuteReader, but uses CommandBehavior.SingleRow. Returns a value wrapping a SqlDataReader. The wrapper should be bound with 'use' to ensure disposal of all resources managed by Facil for this query.
+    member this.ExecuteReaderSingle() =
+      let sqlParams = getSqlParams ()
+      executeReaderSingle connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_ById`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_ById``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_ById``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_ById``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+        |]
+      ``TableWithJson_ById_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+        |]
+      ``TableWithJson_ById_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_Insert_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_Insert
+INSERT INTO [dbo].[TableWithJson]
+(
+  [key],
+  [json],
+  [nullableJson],
+  [name]
+)
+VALUES
+(
+  @key,
+  @json,
+  @nullableJson,
+  @name
+)"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_Insert`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_Insert``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_Insert``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_Insert``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``json``: string,
+        ``nullableJson``: string option,
+        ``name``: string
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("json", enum<SqlDbType> 35, Value = ``json``)
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull ``nullableJson``)
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = ``name``)
+        |]
+      ``TableWithJson_Insert_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull (^a: (member ``NullableJson``: string option) dto))
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = (^a: (member ``Name``: string) dto))
+        |]
+      ``TableWithJson_Insert_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithJson_InsertBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``json``: string,
+          ``nullableJson``: string option,
+          ``name``: string
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          ``json`` |> box
+          Option.toDbNull ``nullableJson`` |> box
+          ``name`` |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          (^a: (member ``json``: string) dto) |> box
+          Option.toDbNull (^a: (member ``nullableJson``: string option) dto) |> box
+          (^a: (member ``name``: string) dto) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_InsertBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_InsertBatch
+INSERT INTO [dbo].[TableWithJson]
+(
+  [key],
+  [json],
+  [nullableJson],
+  [name]
+)
+SELECT
+  [key],
+  [json],
+  [nullableJson],
+  [name]
+FROM #args"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_InsertBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_InsertBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_InsertBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_InsertBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithJson_InsertBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [json] JSON NOT NULL,
+              [nullableJson] JSON NULL,
+              [name] NVARCHAR(50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "json"; "nullableJson"; "name" |],
+            [| "json"; "nullableJson" |],
+            4,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithJson_InsertBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithJson_InsertBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithJson_InsertBatch``.``args``>) dto)
+        )
+      ``TableWithJson_InsertBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_Merge_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_Merge
+MERGE [dbo].[TableWithJson]
+USING
+(
+  SELECT
+    [key] = @key,
+    [json] = @json,
+    [nullableJson] = @nullableJson,
+    [name] = @name
+)
+AS x
+ON
+  [TableWithJson].[key] = x.[key]
+
+WHEN MATCHED THEN
+  UPDATE
+  SET
+    [json] = x.[json],
+    [nullableJson] = x.[nullableJson],
+    [name] = x.[name]
+
+WHEN NOT MATCHED THEN
+  INSERT
+  (
+    [key],
+    [json],
+    [nullableJson],
+    [name]
+  )
+  VALUES
+  (
+    x.[key],
+    x.[json],
+    x.[nullableJson],
+    x.[name]
+  )
+;"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_Merge`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_Merge``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_Merge``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_Merge``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``json``: string,
+        ``nullableJson``: string option,
+        ``name``: string
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("json", enum<SqlDbType> 35, Value = ``json``)
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull ``nullableJson``)
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = ``name``)
+        |]
+      ``TableWithJson_Merge_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull (^a: (member ``NullableJson``: string option) dto))
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = (^a: (member ``Name``: string) dto))
+        |]
+      ``TableWithJson_Merge_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithJson_MergeBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``json``: string,
+          ``nullableJson``: string option,
+          ``name``: string
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          ``json`` |> box
+          Option.toDbNull ``nullableJson`` |> box
+          ``name`` |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          (^a: (member ``json``: string) dto) |> box
+          Option.toDbNull (^a: (member ``nullableJson``: string option) dto) |> box
+          (^a: (member ``name``: string) dto) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_MergeBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_MergeBatch
+MERGE [dbo].[TableWithJson]
+USING
+  #args
+AS x
+ON
+  [TableWithJson].[key] = x.[key]
+
+WHEN MATCHED THEN
+  UPDATE
+  SET
+    [json] = x.[json],
+    [nullableJson] = x.[nullableJson],
+    [name] = x.[name]
+
+WHEN NOT MATCHED THEN
+  INSERT
+  (
+    [key],
+    [json],
+    [nullableJson],
+    [name]
+  )
+  VALUES
+  (
+    x.[key],
+    x.[json],
+    x.[nullableJson],
+    x.[name]
+  )
+;"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_MergeBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_MergeBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_MergeBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_MergeBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithJson_MergeBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [json] JSON NOT NULL,
+              [nullableJson] JSON NULL,
+              [name] NVARCHAR(50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+              PRIMARY KEY ([key])
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "json"; "nullableJson"; "name" |],
+            [| "json"; "nullableJson" |],
+            4,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithJson_MergeBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithJson_MergeBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithJson_MergeBatch``.``args``>) dto)
+        )
+      ``TableWithJson_MergeBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_Update_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_Update
+UPDATE
+  [dbo].[TableWithJson]
+SET
+  [json] = @json,
+  [nullableJson] = @nullableJson,
+  [name] = @name
+WHERE
+  [key] = @key"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_Update`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_Update``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_Update``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_Update``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    member this.WithParameters
+      (
+        ``key``: int,
+        ``json``: string,
+        ``nullableJson``: string option,
+        ``name``: string
+      ) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = ``key``)
+          SqlParameter("json", enum<SqlDbType> 35, Value = ``json``)
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull ``nullableJson``)
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = ``name``)
+        |]
+      ``TableWithJson_Update_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+          SqlParameter("key", SqlDbType.Int, Value = (^a: (member ``Key``: int) dto))
+          SqlParameter("json", enum<SqlDbType> 35, Value = (^a: (member ``Json``: string) dto))
+          SqlParameter("nullableJson", enum<SqlDbType> 35, Value = Option.toDbNull (^a: (member ``NullableJson``: string option) dto))
+          SqlParameter("name", SqlDbType.NVarChar, Size = 50, Value = (^a: (member ``Name``: string) dto))
+        |]
+      ``TableWithJson_Update_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
+
+
+  module ``TableWithJson_UpdateBatch`` =
+
+
+    type ``args`` (__: InternalUseOnly, fields: obj []) =
+
+      [<EditorBrowsable(EditorBrowsableState.Never)>]
+      member _.Fields = fields
+
+      static member create
+        (
+          ``key``: int,
+          ``json``: string,
+          ``nullableJson``: string option,
+          ``name``: string
+        ) : ``args`` =
+        [|
+          ``key`` |> box
+          ``json`` |> box
+          Option.toDbNull ``nullableJson`` |> box
+          ``name`` |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+      static member inline create (dto: ^a) : ``args`` =
+        [|
+          (^a: (member ``key``: int) dto) |> box
+          (^a: (member ``json``: string) dto) |> box
+          Option.toDbNull (^a: (member ``nullableJson``: string option) dto) |> box
+          (^a: (member ``name``: string) dto) |> box
+        |]
+        |> fun fields -> ``args``(InternalUseOnly.Value, fields)
+
+
+  [<EditorBrowsable(EditorBrowsableState.Never)>]
+  type ``TableWithJson_UpdateBatch_Executable`` (connStr: string, conn: SqlConnection, configureConn: SqlConnection -> unit, userConfigureCmd: SqlCommand -> unit, getSqlParams: unit -> SqlParameter [], tempTableData: seq<TempTableData>, tran: SqlTransaction) =
+
+    let configureCmd sqlParams (cmd: SqlCommand) =
+      cmd.CommandText <- """-- TableWithJson_UpdateBatch
+UPDATE
+  [dbo].[TableWithJson]
+SET
+  [json] = x.[json],
+  [nullableJson] = x.[nullableJson],
+  [name] = x.[name]
+FROM
+  [dbo].[TableWithJson]
+INNER JOIN
+  #args AS x
+    ON
+      [TableWithJson].[key] = x.[key]"""
+      cmd.Parameters.AddRange sqlParams
+      userConfigureCmd cmd
+
+    member _.ExecuteAsync(?cancellationToken) =
+      let sqlParams = getSqlParams ()
+      executeNonQueryAsync connStr conn tran configureConn (configureCmd sqlParams) tempTableData (defaultArg cancellationToken CancellationToken.None)
+
+    member this.AsyncExecute() =
+      async {
+        let! ct = Async.CancellationToken
+        return! this.ExecuteAsync(ct) |> Async.AwaitTask
+      }
+
+    member _.Execute() =
+      let sqlParams = getSqlParams ()
+      executeNonQuery connStr conn tran configureConn (configureCmd sqlParams) tempTableData
+
+
+  type ``TableWithJson_UpdateBatch`` private (connStr: string, conn: SqlConnection, tran: SqlTransaction) =
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    new() =
+      failwith "This constructor is for aiding reflection and type constraints only"
+      ``TableWithJson_UpdateBatch``(null, null, null)
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val connStr = connStr
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val conn = conn
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val tran = tran
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val configureConn : SqlConnection -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureCmd : SqlCommand -> unit = ignore with get, set
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member val userConfigureBulkCopy : SqlBulkCopy -> unit = ignore with get, set
+
+    member this.ConfigureCommand(configureCommand: SqlCommand -> unit) =
+      this.userConfigureCmd <- configureCommand
+      this
+
+    member this.ConfigureBulkCopy(configureBulkCopy: SqlBulkCopy -> unit) =
+      this.userConfigureBulkCopy <- configureBulkCopy
+      this
+
+    static member WithConnection(connectionString, ?configureConnection: SqlConnection -> unit) =
+      ``TableWithJson_UpdateBatch``(connectionString, null, null).ConfigureConnection(?configureConnection=configureConnection)
+
+    static member WithConnection(connection, ?transaction) = ``TableWithJson_UpdateBatch``(null, connection, defaultArg transaction null)
+
+    member private this.ConfigureConnection(?configureConnection: SqlConnection -> unit) =
+      match configureConnection with
+      | None -> ()
+      | Some config -> this.configureConn <- config
+      this
+
+    [<EditorBrowsable(EditorBrowsableState.Never)>]
+    member this.CreateTempTableData
+      (
+        ``args``: seq<``TableWithJson_UpdateBatch``.``args``>
+      ) =
+      [
+        TempTableData
+          (
+            "#args",
+            """
+            DROP TABLE IF EXISTS #args
+            CREATE TABLE #args (
+              [key] INT NOT NULL,
+              [json] JSON NOT NULL,
+              [nullableJson] JSON NULL,
+              [name] NVARCHAR(50) COLLATE SQL_Latin1_General_CP1_CI_AS NOT NULL,
+              PRIMARY KEY ([key])
+            )
+            """,
+            (``args`` |> Seq.map (fun x -> x.Fields)),
+            [| "key"; "json"; "nullableJson"; "name" |],
+            [| "json"; "nullableJson" |],
+            4,
+            Action<_> this.userConfigureBulkCopy
+          )
+      ]
+    member this.WithParameters
+      (
+        ``args``: seq<``TableWithJson_UpdateBatch``.``args``>
+      ) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          ``args``
+        )
+      ``TableWithJson_UpdateBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
+
+    member inline this.WithParameters(dto: ^a) =
+      let getSqlParams () =
+        [|
+        |]
+      let tempTableData =
+        this.CreateTempTableData(
+          (^a: (member ``Args``: #seq<``TableWithJson_UpdateBatch``.``args``>) dto)
+        )
+      ``TableWithJson_UpdateBatch_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, tempTableData, this.tran)
 
 
   [<EditorBrowsable(EditorBrowsableState.Never)>]

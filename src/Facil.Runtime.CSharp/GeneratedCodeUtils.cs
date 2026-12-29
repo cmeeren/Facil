@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -85,6 +86,82 @@ namespace Facil.Runtime.CSharp
       }
     }
 
+    // SqlBulkCopy can't reliably write to JSON columns: SqlClient 5 garbles non-ASCII text, and with SqlClient 6 and
+    // later, SQL Server 2025 before CU5 silently drops all rows after a NULL
+    // (https://github.com/dotnet/SqlClient/issues/3737). Temp tables with JSON columns are therefore loaded through a
+    // staging table with NVARCHAR(MAX) columns instead.
+    private const string StagingTableName = "#FacilStaging";
+
+    private static string QuoteName(string name) => $"[{name.Replace("]", "]]")}]";
+
+    private static string QuoteString(string value) => $"N'{value.Replace("'", "''")}'";
+
+    private static string GetCreateStagingTableSql(TempTableData data)
+    {
+      var columns = data.ColumnNames.Select(name =>
+        data.JsonColumnNames.Contains(name)
+          ? $"CONVERT(NVARCHAR(MAX), t.{QuoteName(name)}) AS {QuoteName(name)}"
+          : $"t.{QuoteName(name)}");
+
+      // The outer join makes the staging columns nullable, so that NOT NULL is only enforced by the actual temp table
+      return
+        $"SELECT TOP (0) {string.Join(", ", columns)} INTO {StagingTableName} FROM (SELECT 1 AS x) d LEFT JOIN {data.DestinationTableName} t ON 1 = 0";
+    }
+
+    // Matches how SqlBulkCopy loads a table by default: Values for identity and rowversion columns are ignored, identity
+    // values follow the order of the rows, NULL is replaced by the default value (if any) of nullable columns, and
+    // columns not mapped by the user (if any are mapped) are left out.
+    private static string GetCopyFromStagingTableSql(TempTableData data, SqlBulkCopy bulkCopy)
+    {
+      var mappedColumns = bulkCopy.ColumnMappings.Cast<SqlBulkCopyColumnMapping>().Select(m =>
+        string.IsNullOrEmpty(m.DestinationColumn) ? QuoteName(data.ColumnNames[m.DestinationOrdinal])
+        : m.DestinationColumn.StartsWith("[", StringComparison.Ordinal) ? m.DestinationColumn
+        : QuoteName(m.DestinationColumn)).ToList();
+
+      var mappedColumnsFilter = mappedColumns.Count == 0
+        ? ""
+        : $"AND QUOTENAME(c.name) COLLATE Latin1_General_100_CI_AS IN ({string.Join(", ", mappedColumns.Select(QuoteString))})";
+
+      return $@"
+DECLARE @columns NVARCHAR(MAX), @values NVARCHAR(MAX), @orderBy NVARCHAR(MAX) = N''
+
+SELECT
+  @columns = STRING_AGG(CONVERT(NVARCHAR(MAX), QUOTENAME(c.name)), N', ') WITHIN GROUP (ORDER BY c.column_id),
+  @values = STRING_AGG(
+    CASE
+      WHEN d.definition IS NULL OR c.is_nullable = 0 THEN CONVERT(NVARCHAR(MAX), QUOTENAME(c.name))
+      WHEN c.system_type_id = 244 /* json */ THEN N'ISNULL(' + QUOTENAME(c.name) + N', CONVERT(NVARCHAR(MAX), ' + d.definition + N'))'
+      ELSE N'ISNULL(' + QUOTENAME(c.name) + N', ' + d.definition + N')'
+    END,
+    N', '
+  ) WITHIN GROUP (ORDER BY c.column_id)
+FROM tempdb.sys.columns c
+LEFT JOIN tempdb.sys.default_constraints d ON d.object_id = c.default_object_id
+WHERE c.object_id = OBJECT_ID({QuoteString("tempdb.." + data.DestinationTableName)})
+  AND c.is_identity = 0
+  AND c.system_type_id <> 189 -- rowversion
+  {mappedColumnsFilter}
+
+-- The staging table inherits the identity property, so its identity values reflect the order of the rows
+SELECT @orderBy = N' ORDER BY ' + QUOTENAME(name) + IIF(CONVERT(DECIMAL(38, 0), increment_value) < 0, N' DESC', N'')
+FROM tempdb.sys.identity_columns
+WHERE object_id = OBJECT_ID(N'tempdb..{StagingTableName}')
+
+DECLARE @sql NVARCHAR(MAX) =
+  {QuoteString($"INSERT INTO {data.DestinationTableName} (")} + @columns + N') SELECT ' + @values + N' FROM {StagingTableName}' + @orderBy
+
+EXEC sys.sp_executesql @sql";
+    }
+
+    private static SqlCommand CreateLoadCommand(SqlConnection conn, SqlTransaction? tran, string sql, int timeout)
+    {
+      var cmd = conn.CreateCommand();
+      if (tran != null) cmd.Transaction = tran;
+      cmd.CommandText = sql;
+      cmd.CommandTimeout = timeout;
+      return cmd;
+    }
+
     private static async Task<TempTableCleanupScope> LoadTempTablesAsync(SqlConnection conn,
       IEnumerable<TempTableData> tempTableData,
       SqlTransaction? tran, CancellationToken ct)
@@ -108,7 +185,29 @@ namespace Facil.Runtime.CSharp
             { DestinationTableName = data.DestinationTableName };
           data.ConfigureBulkCopy(bulkCopy);
           using var reader = new TempTableLoader(data.ColumnNames, data.NumFields, data.Data);
+
+          if (data.JsonColumnNames.Length == 0)
+          {
+            await bulkCopy.WriteToServerAsync(reader, ct).ConfigureAwait(false);
+            continue;
+          }
+
+          using var createStagingCmd =
+            CreateLoadCommand(conn, tran, GetCreateStagingTableSql(data), bulkCopy.BulkCopyTimeout);
+          await createStagingCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+          createdTempTableNames.Add(StagingTableName);
+
+          bulkCopy.DestinationTableName = StagingTableName;
           await bulkCopy.WriteToServerAsync(reader, ct).ConfigureAwait(false);
+
+          using var copyCmd =
+            CreateLoadCommand(conn, tran, GetCopyFromStagingTableSql(data, bulkCopy), bulkCopy.BulkCopyTimeout);
+          await copyCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+          using var dropStagingCmd =
+            CreateLoadCommand(conn, tran, $"DROP TABLE {StagingTableName}", bulkCopy.BulkCopyTimeout);
+          await dropStagingCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+          createdTempTableNames.Remove(StagingTableName);
         }
       }
       catch
@@ -142,7 +241,29 @@ namespace Facil.Runtime.CSharp
             { DestinationTableName = data.DestinationTableName };
           data.ConfigureBulkCopy(bulkCopy);
           using var reader = new TempTableLoader(data.ColumnNames, data.NumFields, data.Data);
+
+          if (data.JsonColumnNames.Length == 0)
+          {
+            bulkCopy.WriteToServer(reader);
+            continue;
+          }
+
+          using var createStagingCmd =
+            CreateLoadCommand(conn, tran, GetCreateStagingTableSql(data), bulkCopy.BulkCopyTimeout);
+          createStagingCmd.ExecuteNonQuery();
+          createdTempTableNames.Add(StagingTableName);
+
+          bulkCopy.DestinationTableName = StagingTableName;
           bulkCopy.WriteToServer(reader);
+
+          using var copyCmd =
+            CreateLoadCommand(conn, tran, GetCopyFromStagingTableSql(data, bulkCopy), bulkCopy.BulkCopyTimeout);
+          copyCmd.ExecuteNonQuery();
+
+          using var dropStagingCmd =
+            CreateLoadCommand(conn, tran, $"DROP TABLE {StagingTableName}", bulkCopy.BulkCopyTimeout);
+          dropStagingCmd.ExecuteNonQuery();
+          createdTempTableNames.Remove(StagingTableName);
         }
       }
       catch

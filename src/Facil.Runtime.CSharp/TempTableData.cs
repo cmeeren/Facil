@@ -19,6 +19,14 @@ namespace Facil.Runtime.CSharp
     public TempTableData(string destinationTableName, string definition, IEnumerable<object[]> data, string[] columnNames,
       int numFields,
       Action<SqlBulkCopy> configureBulkCopy)
+      : this(destinationTableName, definition, data, columnNames, Array.Empty<string>(), numFields, configureBulkCopy)
+    {
+    }
+
+    public TempTableData(string destinationTableName, string definition, IEnumerable<object[]> data, string[] columnNames,
+      string[] jsonColumnNames,
+      int numFields,
+      Action<SqlBulkCopy> configureBulkCopy)
     {
       if (columnNames.Length != 0 && columnNames.Length != numFields)
         throw new ArgumentException("Column names must match the field count", nameof(columnNames));
@@ -27,6 +35,7 @@ namespace Facil.Runtime.CSharp
       Definition = definition;
       Data = data;
       ColumnNames = columnNames;
+      JsonColumnNames = jsonColumnNames;
       NumFields = numFields;
       ConfigureBulkCopy = configureBulkCopy;
     }
@@ -35,6 +44,7 @@ namespace Facil.Runtime.CSharp
     public string Definition { get; }
     public IEnumerable<object[]> Data { get; }
     public string[] ColumnNames { get; }
+    public string[] JsonColumnNames { get; }
     public int NumFields { get; }
     public Action<SqlBulkCopy> ConfigureBulkCopy { get; }
   }

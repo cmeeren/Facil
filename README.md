@@ -115,6 +115,7 @@ ask? [See the FAQ.](#why-not-a-type-provider))
   time you add parameters
 * Supports SQL Server `hierarchyid`, `geometry`, and `geography` values through `SqlHierarchyId`, `SqlGeometry`,
   and `SqlGeography`
+* Supports the SQL Server [`json` type](#how-do-i-use-the-sql-server-json-type)
 * Supports table-valued parameters in both procedures and scripts
 * Supports stored procedure output parameters and return values (except with lazy and reader methods)
 * Supports lazy execution, both sync (returns `seq`) and async (the latter returns `IAsyncEnumerable`, use with
@@ -341,6 +342,12 @@ rulesets:
 
 When you are ready to migrate to `DateOnly`, remove the setting and update callers that use generated `date` parameters
 or results.
+
+### How do I use the SQL Server `json` type?
+
+Facil maps `json` columns and parameters to `string`. Serialize and deserialize the values yourself.
+
+SQL Server can't compare `json` values, so `json` columns can't be primary keys or `filterColumns` in table scripts.
 
 ### Which version of Microsoft.Data.SqlClient does Facil use?
 
@@ -623,9 +630,9 @@ EXEC sp_executesql @sql, @paramList, @col1Filter
 
 In order to parse the output columns of dynamic SQL queries, Facil must execute your query and see which columns come
 back. At build time, Facil generally passes `1` (or `"1"` etc.) for all parameters when executing the query, except for
-SQL Server `geometry` and `geography` parameters, where it passes `NULL`. In the common case of dynamic filters as shown
-above, where you use `IS NOT NULL` or `@param = 1` to add filters to the executed SQL, this means that your dynamic SQL
-will be executed with all the optional filters except spatial filters.
+SQL Server `json` parameters, where it passes `{}`, and `geometry` and `geography` parameters, where it passes `NULL`.
+In the common case of dynamic filters as shown above, where you use `IS NOT NULL` or `@param = 1` to add filters to the
+executed SQL, this means that your dynamic SQL will be executed with all the optional filters except spatial filters.
 
 Facil may not completely check your dynamic SQL. For example, you may have a parameter that is used to choose one of
 several different `ORDER BY` clauses. In this case, only one of them will be used at build time (and you may be able to

@@ -40,7 +40,10 @@ let private renderScalarSqlParameter (p: Parameter) (ti: SqlTypeInfo) valueExpr 
         else
             ""
 
-    if isSizeRelevantForSqlParameter ti.SqlDbType then
+    if ti.SqlDbType = SqlDbType.Json then
+        // Not all target frameworks have SqlDbType.Json
+        $"""SqlParameter("{p.Name}", enum<SqlDbType> {int SqlDbType.Json}, {directionArg}Value = {valueExpr})"""
+    elif isSizeRelevantForSqlParameter ti.SqlDbType then
         $"""SqlParameter("{p.Name}", SqlDbType.{ti.SqlDbType}, Size = {p.Size}, {directionArg}Value = {valueExpr})"""
     elif isPrecisionAndScaleRelevantForSqlParameter ti.SqlDbType then
         $"""SqlParameter("{p.Name}", SqlDbType.{ti.SqlDbType}, Precision = {p.Precision}uy, Scale = {p.Scale}uy, {directionArg}Value = {valueExpr})"""
@@ -151,6 +154,9 @@ let private renderTableType cfg (t: TableType) =
                         for c in t.Columns do
                             if c.TypeInfo.SqlDbType = SqlDbType.Udt then
                                 $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.Udt, typeof<{c.TypeInfo.FSharpTypeString}>, "{c.TypeInfo.SqlType}")"""
+                            elif c.TypeInfo.SqlDbType = SqlDbType.Json then
+                                // SqlMetaData doesn't support JSON, but SQL Server converts NVARCHAR to JSON
+                                $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.NVarChar, -1L)"""
                             elif isPrecisionAndScaleRelevantForSqlMetaData c.TypeInfo.SqlDbType then
                                 $"""SqlMetaData("{c.StringEscapedName}", SqlDbType.{c.TypeInfo.SqlDbType}, {c.PrecisionForSqlMetaData}uy, {c.Scale}uy)"""
                             elif isSizeRelevantForSqlMetaData c.TypeInfo.SqlDbType then
@@ -1172,6 +1178,21 @@ let private renderProcOrScript (cfg: RuleSet) (tableDtos: TableDto list) (execut
                                                                 )
                                                                 |> String.concat "; "
                                                                 |> sprintf "[| %s |],"
+
+                                                                match
+                                                                    tt.Columns
+                                                                    |> List.filter (fun c ->
+                                                                        c.TypeInfo.SqlDbType = SqlDbType.Json
+                                                                    )
+                                                                with
+                                                                | [] -> ()
+                                                                | jsonColumns ->
+                                                                    jsonColumns
+                                                                    |> List.choose _.StringEscapedName
+                                                                    |> List.map (sprintf "\"%s\"")
+                                                                    |> String.concat "; "
+                                                                    |> sprintf "[| %s |],"
+
                                                                 $"{tt.Columns.Length},"
                                                                 "Action<_> this.userConfigureBulkCopy"
                                                             ]

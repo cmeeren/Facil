@@ -10,9 +10,19 @@ Release notes
   fail at runtime. SqlClient 6 doesn't support .NET 6 and .NET 7, where projects also build but fail at runtime. See the
   SqlClient release notes for [6.0](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.0/6.0.0.md) and
   [6.1](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.1/6.1.0.md).
+* Table DTOs and table scripts now include `json` columns, which were previously ignored with a warning. Skip them if
+  you don't want them.
+
+#### Added
+
+* Generated code now supports SQL Server `json` columns and parameters as `string`, including in table DTOs, table
+  scripts, table types, temp tables and output parameters. See the
+  [README](README.md#how-do-i-use-the-sql-server-json-type).
 
 #### Fixed
 
+* Script parameters that SQL Server infers as `json` are now sent as `json` instead of `VARCHAR`, and no longer lose
+  characters that the database's `VARCHAR` code page doesn't support.
 * Generated code now compiles in projects using Microsoft.Data.SqlClient 7 or later without having to reference
   Microsoft.Bcl.AsyncInterfaces.
 

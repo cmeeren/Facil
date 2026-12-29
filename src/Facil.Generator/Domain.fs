@@ -235,6 +235,15 @@ let private createSqlDbTypeMap dateType =
             SqlClientValueBridge = NoBridge
         }
         {
+            SqlType = "json"
+            FSharpTypeString = "string"
+            SqlDbType = SqlDbType.Json
+            SqlDataReaderGetMethodName = "GetString"
+            // SQL Server's JSON type only accepts objects and arrays
+            DefaultBuildValue = "{}" |> box<string>
+            SqlClientValueBridge = NoBridge
+        }
+        {
             SqlType = "money"
             FSharpTypeString = "decimal"
             SqlDbType = SqlDbType.Money

@@ -260,6 +260,32 @@ rulesets:
         tempTables:
           - definition: TempTableDefinitions/SpatialTypesTempTable.sql
 
+      - for: JsonTempTable.sql
+        tempTables:
+          - definition: TempTableDefinitions/JsonTempTable.sql
+
+      - for: JsonTempTableWithSpecialColumns.sql
+        tempTables:
+          - definition: |
+              CREATE TABLE #JsonTempTableWithSpecialColumns (
+                Id INT NOT NULL IDENTITY(10, 1),
+                Json JSON NULL,
+                JsonWithDefault JSON NULL DEFAULT CAST('{}' AS JSON),
+                WithDefault INT NULL DEFAULT 5,
+                NotNullWithDefault UNIQUEIDENTIFIER NOT NULL DEFAULT NEWSEQUENTIALID(),
+                RowVersion ROWVERSION NOT NULL
+              )
+
+      - for: JsonParamWithoutConversion.sql
+        params:
+          json:
+            type: JSON
+
+      - for: JsonDynamicSql.sql
+        params:
+          json:
+            type: JSON
+
       - for: TempTableInlined.sql
         tempTables:
 
@@ -592,6 +618,16 @@ rulesets:
             columns:
               Bar:
                 skip: false
+
+      - include: 'dbo\.TableWithJson'
+        scripts:
+          - type: insert
+          - type: insertBatch
+          - type: update
+          - type: updateBatch
+          - type: merge
+          - type: mergeBatch
+          - type: getById
 
       - include: 'dbo\.DesignTimeExecuteTest'
         scripts:

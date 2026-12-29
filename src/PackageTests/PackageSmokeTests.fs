@@ -161,28 +161,28 @@ type private PackageSmokeFixture = {
 }
 
 
-let private createPackageSmokeFixture root =
+let private createPackageSmokeFixture projectName root =
     let fixtureRoot = Path.Combine(root, "Fixture")
-    let projectDir = Path.Combine(fixtureRoot, "PackageSmoke")
+    let projectDir = Path.Combine(fixtureRoot, projectName)
 
     {
         Root = root
         FixtureRoot = fixtureRoot
         ProjectDir = projectDir
-        ProjectPath = Path.Combine(projectDir, "PackageSmoke.fsproj")
+        ProjectPath = Path.Combine(projectDir, $"%s{projectName}.fsproj")
         NuGetConfigPath = Path.Combine(fixtureRoot, "nuget.config")
         GeneratedFilePath = Path.Combine(projectDir, "DbGen.fs")
         PackagesPath = Path.Combine(root, "packages")
     }
 
 
-let private withTemporaryFixture action =
+let private withTemporaryFixture projectName action =
     let root = Path.Combine(packageSmokeTempRoot, Guid.NewGuid().ToString "N")
     let mutable keepArtifacts = true
 
     try
         try
-            let result = action (createPackageSmokeFixture root)
+            let result = action (createPackageSmokeFixture projectName root)
             keepArtifacts <- false
             result
         with ex ->
@@ -214,7 +214,7 @@ let tests =
 
         testCase "Packed Facil package builds a clean consumer project and regenerates source"
         <| fun () ->
-            withTemporaryFixture
+            withTemporaryFixture "PackageSmoke"
             <| fun fixture ->
                 let placeholderContent = preparePackageSmokeFixture fixture
 
@@ -246,6 +246,38 @@ let tests =
                 Expect.stringContains generatedContent "GeneratedCode(\"Facil\"" "Expected Facil-generated source"
                 Expect.stringContains generatedContent "SqlGeometry" "Expected generated source to expose geometry"
                 Expect.stringContains generatedContent "SqlGeography" "Expected generated source to expose geography"
+
+        testCase "Generated code works in a consumer project using SqlClient 7"
+        <| fun () ->
+            withTemporaryFixture "SqlClient7Smoke"
+            <| fun fixture ->
+                preparePackageSmokeFixture fixture |> ignore<string>
+
+                runProcess repoRoot [] "dotnet" $"pack \"{packageProjectPath}\" -c Release"
+
+                runProcess
+                    fixture.ProjectDir
+                    []
+                    "dotnet"
+                    $"restore \"{fixture.ProjectPath}\" --configfile \"{fixture.NuGetConfigPath}\""
+
+                let envVars = [
+                    "FACIL_FORCE_REGENERATE", Some "1"
+                    "FACIL_FAIL_ON_CHANGED_OUTPUT", None
+                    "connectionString", Some(getConnectionString ())
+                ]
+
+                runProcess
+                    fixture.ProjectDir
+                    envVars
+                    "dotnet"
+                    $"build \"{fixture.ProjectPath}\" -c Release --no-restore"
+
+                runProcess
+                    fixture.ProjectDir
+                    envVars
+                    "dotnet"
+                    $"run --project \"{fixture.ProjectPath}\" -c Release --no-build"
 
         testCase "Packed Facil package bundles the consumer agent skill"
         <| fun () ->
