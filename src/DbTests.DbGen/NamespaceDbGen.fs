@@ -3,8 +3,8 @@
 (*
 {
   "facil": {
-    "assemblyVersion": "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b",
-    "assemblyHash": "8f747186b2a7f48458df5030bc906ad0"
+    "assemblyVersion": "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce",
+    "assemblyHash": "c71790d8c26a2f36e19fff538ac818a0"
   },
   "config": {
     "path": "facil.yaml",
@@ -35,7 +35,7 @@ open Facil.Runtime.CSharp
 open Facil.Runtime.GeneratedCodeUtils
 
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce")>]
 [<EditorBrowsable(EditorBrowsableState.Never)>]
 type InternalUseOnly =
   private
@@ -45,7 +45,7 @@ type InternalUseOnly =
   static member Value = InternalUseOnly
 
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce")>]
 module TableDtos =
 
 
@@ -59,7 +59,7 @@ module TableDtos =
       }
 
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce")>]
 module TableTypes =
 
 
@@ -128,7 +128,7 @@ module TableTypes =
         x
 
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce")>]
 module Procedures =
 
 
@@ -302,7 +302,7 @@ module Procedures =
         ``ProcWithMultipleColumnsAndTvpParams_Executable``(this.connStr, this.conn, this.configureConn, this.userConfigureCmd, getSqlParams, [], this.tran)
 
 
-[<System.CodeDom.Compiler.GeneratedCode("Facil", "3.3.0+e3d974bff6d284f29b0255bc362dd1bd854f4e4b")>]
+[<System.CodeDom.Compiler.GeneratedCode("Facil", "4.0.0+bb1eb014ca05dcb6393d8e358f824ccd540fd7ce")>]
 module Scripts =
 
 

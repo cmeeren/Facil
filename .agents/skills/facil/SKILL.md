@@ -5,7 +5,7 @@ description: Configure Facil and call the F# data access code it generates from 
 
 # Facil
 
-This skill describes Facil 3.x. Use guidance matching the project's package version and follow the project's existing Facil configuration and conventions. The links below track development; for released versions, read the same files at Git tag `v/<version>` instead of `main`.
+This skill describes Facil 4.x. Use guidance matching the project's package version and follow the project's existing Facil configuration and conventions. The links below track development; for released versions, read the same files at Git tag `v/<version>` instead of `main`.
 
 Facil generates F# code for SQL scripts and stored procedures by asking SQL Server at build time for their parameters and result columns. The [config reference](https://github.com/cmeeren/Facil/blob/main/facil_reference.yaml) documents every `facil.yaml` setting and its default; read the relevant part before adding or changing settings. The [README FAQ](https://github.com/cmeeren/Facil/blob/main/README.md#faq) covers usage details and limitations.
 

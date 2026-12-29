@@ -1,9 +1,9 @@
 Release notes
 ==============
 
-### Unreleased
+### 4.0.0 (2026-12-29)
 
-#### Breaking
+#### Breaking changes
 
 * The minimum version of Microsoft.Data.SqlClient is now 6.1.8, up from 5.2.2, which is no longer supported by Microsoft.
   Projects that reference an older version directly must update it; otherwise they still build, with warning NU1605, but
