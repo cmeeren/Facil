@@ -55,12 +55,12 @@ test('times out without sleeping or requesting beyond the deadline', async () =>
   });
 });
 
-test('waits up to 20 minutes by default', async () => {
+test('waits up to 45 minutes by default', async () => {
   const run = scenario([404]);
   const error = await waitForPackage('3.2.0', run.options).catch(error => error.message);
   const slept = run.sleeps.reduce((total, ms) => total + ms, 0);
   assert.deepEqual({ timedOut: /Timed out/.test(error), calls: run.requests.length, slept }, {
-    timedOut: true, calls: 40, slept: 1_200_000,
+    timedOut: true, calls: 90, slept: 2_700_000,
   });
 });
 
