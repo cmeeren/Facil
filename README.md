@@ -342,6 +342,12 @@ rulesets:
 When you are ready to migrate to `DateOnly`, remove the setting and update callers that use generated `date` parameters
 or results.
 
+### Which version of Microsoft.Data.SqlClient does Facil use?
+
+Generated code uses the Microsoft.Data.SqlClient version your project resolves. Facil only sets the minimum version, and
+raises it only when needed, not for every SqlClient release. To get a newer version, such as for security fixes,
+reference Microsoft.Data.SqlClient directly in your project.
+
 ### Type inference limitations in scripts
 
 Type inference in scripts is limited due to limitations in SQL

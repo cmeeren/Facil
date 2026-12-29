@@ -3,6 +3,21 @@ Release notes
 
 ### Unreleased
 
+#### Breaking
+
+* The minimum version of Microsoft.Data.SqlClient is now 6.1.8, up from 5.2.2, which is no longer supported by Microsoft.
+  Projects that reference an older version directly must update it; otherwise they still build, with warning NU1605, but
+  fail at runtime. SqlClient 6 doesn't support .NET 6 and .NET 7, where projects also build but fail at runtime. See the
+  SqlClient release notes for [6.0](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.0/6.0.0.md) and
+  [6.1](https://github.com/dotnet/SqlClient/blob/main/release-notes/6.1/6.1.0.md).
+
+#### Fixed
+
+* Generated code now compiles in projects using Microsoft.Data.SqlClient 7 or later without having to reference
+  Microsoft.Bcl.AsyncInterfaces.
+
+#### Agent skill and documentation
+
 * The bundled agent skill is now at `skills/facil/SKILL.md` in the package instead of `skills/SKILL.md`, the layout
   that the Agent Skills specification and .NET package-skill tools expect. Update anything that reads the old path.
 * The bundled agent skill no longer tells agents to commit the generated file, and no longer discourages using a
